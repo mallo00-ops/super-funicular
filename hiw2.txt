@@ -1,0 +1,691 @@
+-- 📦 Load Wind UI safely
+local success, WindUI = pcall(function()
+	return loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+end)
+
+if not success or not WindUI then
+	warn("❌ Failed to load Wind UI")
+	return
+end
+
+-- 🔴 Add Red-Black Theme
+WindUI:AddTheme({
+	Name = "RedBlack",
+	Accent = Color3.fromRGB(255, 0, 0),
+	Dialog = Color3.fromRGB(20, 20, 20),
+	Outline = Color3.fromRGB(255, 0, 0),
+	Text = Color3.fromRGB(255, 255, 255),
+	Placeholder = Color3.fromRGB(150, 150, 150),
+	Background = Color3.fromRGB(0, 0, 0),
+	Button = Color3.fromRGB(80, 0, 0),
+	Icon = Color3.fromRGB(255, 0, 0),
+})
+
+WindUI:SetTheme("RedBlack")
+
+-- 🪟 Create Window
+local Window = WindUI:CreateWindow({
+    Title = "H4X",
+    Author = ".gg/h4xscripts",
+    Folder = "H4xscripts",
+    Transparent = true,
+    Theme = "RedBlack",
+})
+
+Window:EditOpenButton({
+    Title = "h4xscripts",
+    Icon = "monitor",
+    CornerRadius = UDim.new(0,16),
+    StrokeThickness = 2,
+    Color = ColorSequence.new( -- gradient
+        Color3.fromHex("FF0F7B"), 
+        Color3.fromHex("F89B29")
+    ),
+    OnlyMobile = false,
+    Enabled = true,
+    Draggable = true,
+})
+
+Window:DisableTopbarButtons({
+    "Close",
+})
+
+-- 🐟 Create Fishing Tab
+local MainFarm = Window:Tab({
+	Title = "AutoFarm",
+	Icon = "fish",
+	Locked = false,
+})
+
+-- 📍 Remote references
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local NetFolder = ReplicatedStorage:WaitForChild("Packages")
+	:WaitForChild("_Index")
+	:WaitForChild("sleitnick_net@0.2.0")
+	:WaitForChild("net")
+
+local EquipTool = NetFolder:WaitForChild("RE/EquipToolFromHotbar")
+local ChargeRod = NetFolder:WaitForChild("RF/ChargeFishingRod")
+local RequestMinigame = NetFolder:WaitForChild("RF/RequestFishingMinigameStarted")
+local FishingDone = NetFolder:WaitForChild("RE/FishingCompleted")
+
+-- 🧠 State
+local autoFishEnabled = false
+
+-- 🎣 Auto Fish Toggle
+MainFarm:Toggle({
+	Title = "Auto Fish",
+	Icon = "anchor",
+	Default = false,
+	Callback = function(state)
+		autoFishEnabled = state
+		if state then
+			print("[FishIt] 🎣 Auto Fishing started")
+			task.spawn(function()
+				while autoFishEnabled do
+					-- Equip Rod
+					pcall(function()
+						EquipTool:FireServer(1)
+					end)
+					task.wait(0.5)
+
+					-- Charge Cast
+					pcall(function()
+						ChargeRod:InvokeServer(tick())
+					end)
+
+					-- Start Minigame
+					pcall(function()
+						RequestMinigame:InvokeServer(-1, 1)
+					end)
+
+					-- Normal catch flow: wait a bit then complete fishing
+					task.wait(3 + math.random()) -- simulate waiting for bite/duration
+					pcall(function()
+						FishingDone:FireServer()
+					end)
+					print("[FishIt] 🐟 Fish caught!")
+
+					task.wait(1.5)
+				end
+				print("[FishIt] ⏹️ Auto Fishing stopped")
+			end)
+		end
+	end,
+})
+
+-- 🐟 AUTO SELL TAB
+-- ⚙️ Game remotes
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local NetFolder = ReplicatedStorage:WaitForChild("Packages")
+	:WaitForChild("_Index")
+	:WaitForChild("sleitnick_net@0.2.0")
+	:WaitForChild("net")
+
+local SellAllRemote = NetFolder:FindFirstChild("RF/SellAllItems")
+local SellItemRemote = NetFolder:FindFirstChild("RF/SellItem")
+
+-- 💰 Sell All Items Button
+MainFarm:Button({
+	Title = "💰 Sell All Items",
+	Description = "Sells everything in your inventory.",
+	Callback = function()
+		if SellAllRemote then
+			pcall(function()
+				SellAllRemote:InvokeServer()
+			end)
+		else
+			warn("SellAllItems remote not found!")
+		end
+	end
+})
+
+-- === TELEPORTS TAB ===
+local TeleportsTab = Window:Tab({ Title = "Teleports", Icon = "map", Locked = false })
+
+-- ========================
+-- Island Teleports Section
+-- ========================
+local IslandSection = TeleportsTab:Section({
+    Icon = "anchor",
+    Title = "🏝️ Island Teleports"
+})
+
+local selectedIsland = nil
+IslandSection:Dropdown({
+    Title = "Select Island",
+    Values = {"Kohana", "Fishermen", "Coral Reefs", "Tropical Grove", "Crater Island", "Lost Isle", "Ancient Jungle"},
+    Default = "Kohana",
+    Callback = function(value)
+        selectedIsland = value
+    end
+})
+
+IslandSection:Button({
+    Title = "Teleport to Island",
+    Callback = function()
+        if not selectedIsland then return warn("Select an island first!") end
+
+        local IslandTeleports = {
+            Kohana = Vector3.new(-643, 16.035, 613),
+            Fishermen = Vector3.new(33, 9.785, 2816),
+            ["Coral Reefs"] = Vector3.new(-2855, 47.5, 1978),
+            ["Tropical Grove"] = Vector3.new(-2041, 53.486, 3738),
+            ["Crater Island"] = Vector3.new(1217, 56.469, 5017),
+            ["Lost Isle"] = Vector3.new(-3694, -135.574, -1038),
+            ["Ancient Jungle"] = Vector3.new(1277, 7.858, -195)
+        }
+
+        local pos = IslandTeleports[selectedIsland]
+        local player = game.Players.LocalPlayer
+        local char = player.Character or player.CharacterAdded:Wait()
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            hrp.CFrame = CFrame.new(pos)
+        else
+            warn("HumanoidRootPart not found.")
+        end
+    end
+})
+
+-- ========================
+-- Misc Teleports Section
+-- ========================
+local MiscSection = TeleportsTab:Section({
+    Icon = "compass",
+    Title = "🗺️ Misc Teleports"
+})
+
+local selectedMisc = nil
+MiscSection:Dropdown({
+    Title = "Select Location",
+    Values = {"Lohana Volcano", "Weather Control"},
+    Default = "Lohana Volcano",
+    Callback = function(value)
+        selectedMisc = value
+    end
+})
+
+MiscSection:Button({
+    Title = "Teleport to Misc",
+    Callback = function()
+        if not selectedMisc then return warn("Select a location first!") end
+
+        local MiscTeleports = {
+            ["Lohana Volcano"] = Vector3.new(-585, 48.959, 214),
+            ["Weather Control"] = Vector3.new(-1497, 6.5, 1892)
+        }
+
+        local pos = MiscTeleports[selectedMisc]
+        local player = game.Players.LocalPlayer
+        local char = player.Character or player.CharacterAdded:Wait()
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            hrp.CFrame = CFrame.new(pos)
+        else
+            warn("HumanoidRootPart not found.")
+        end
+    end
+})
+
+-- ========================
+-- NPC Teleports Section
+-- ========================
+local NPCSection = TeleportsTab:Section({
+    Icon = "user",
+    Title = "🧍 NPC Teleports"
+})
+
+local selectedNPC = nil
+NPCSection:Dropdown({
+    Title = "Select NPC",
+    Values = {"Ram", "Scientist", "Silly Fisherman", "Lava Fisherman", "Alien Merchant", "Aura Kid", "Scott", "Jim", "Ron"},
+    Default = "Ram",
+    Callback = function(value)
+        selectedNPC = value
+    end
+})
+
+NPCSection:Button({
+    Title = "Teleport to NPC",
+    Callback = function()
+        if not selectedNPC then return warn("Select an NPC first!") end
+
+        local NPCTeleports = {
+            Ram = Vector3.new(-2841, 47.5, 1963),
+            Scientist = Vector3.new(-5, 16.813, 2881),
+            ["Silly Fisherman"] = Vector3.new(99, 10, 2690),
+            ["Lava Fisherman"] = Vector3.new(-594, 59, 131),
+            ["Alien Merchant"] = Vector3.new(-136, 3, 2766),
+            ["Aura Kid"] = Vector3.new(71, 17, 2835),
+            Scott = Vector3.new(-17, 10, 2709),
+            Jim = Vector3.new(86, 10, 2803),
+            Ron = Vector3.new(-52, 17, 2854)
+        }
+
+        local pos = NPCTeleports[selectedNPC]
+        local player = game.Players.LocalPlayer
+        local char = player.Character or player.CharacterAdded:Wait()
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            hrp.CFrame = CFrame.new(pos)
+        else
+            warn("HumanoidRootPart not found.")
+        end
+    end
+})
+-- ========================
+-- Shops Teleports Section
+-- ========================
+local ShopsSection = TeleportsTab:Section({
+    Icon = "shopping-cart",
+    Title = "🏪 Shop Teleports"
+})
+
+local selectedShop = nil
+ShopsSection:Dropdown({
+    Title = "Select Shop",
+    Values = {"Fish Merchant", "Baits & Co", "Joe's Rods", "Billy Bob's Shop", "Weasel's Utilities", "Boat Shop"},
+    Default = "Fish Merchant",
+    Callback = function(value)
+        selectedShop = value
+    end
+})
+
+ShopsSection:Button({
+    Title = "Teleport to Shop",
+    Callback = function()
+        if not selectedShop then return warn("Select a shop first!") end
+
+        local ShopTeleports = {
+            ["Fish Merchant"] = Vector3.new(49, 17.284, 2869),
+            ["Baits & Co"] = Vector3.new(111, 17.284, 2867),
+            ["Joe's Rods"] = Vector3.new(145, 20.459, 2834),
+            ["Billy Bob's Shop"] = Vector3.new(80, 17.284, 2867),
+            ["Weasel's Utilities"] = Vector3.new(-36, 20.46, 2876),
+            ["Boat Shop"] = Vector3.new(33, 9.558, 2789)
+        }
+
+        local pos = ShopTeleports[selectedShop]
+        local player = game.Players.LocalPlayer
+        local char = player.Character or player.CharacterAdded:Wait()
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            hrp.CFrame = CFrame.new(pos)
+        else
+            warn("HumanoidRootPart not found.")
+        end
+    end
+})
+
+-- ==============================
+-- 🛒 Auto Buy Tab (Fixed IDs)
+-- ==============================
+local AutoBuyTab = Window:Tab({
+    Title = "Auto Buy",
+    Icon = "shopping-cart",
+    Locked = false
+})
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+-- Remotes
+local RodRemote = ReplicatedStorage.Packages._Index["sleitnick_net@0.2.0"].net["RF/PurchaseFishingRod"]
+local BaitRemote = ReplicatedStorage.Packages._Index["sleitnick_net@0.2.0"].net["RF/PurchaseBait"]
+
+-- ===== Improved rod detection + dropdown (drop-in replacement) =====
+local RodSection = AutoBuyTab:Section({
+    Title = "🎣 Fishing Rods",
+    Icon = "fish"
+})
+
+local rods = {}             -- name -> id
+local selectedRodId = nil
+
+local function tryGetItemDataId(itemUtil, itemType, name)
+    if not itemUtil then return nil end
+    local ok, data = pcall(function()
+        return itemUtil.GetItemDataFromItemType(itemType, name)
+    end)
+    if ok and data and data.Data and data.Data.Id then
+        return data.Data.Id
+    end
+    return nil
+end
+
+local function tryRequireModuleForId(module)
+    local ok, m = pcall(require, module)
+    if ok and type(m) == "table" then
+        if m.Data and m.Data.Id then
+            return m.Data.Id, (m.Data.Name or module.Name)
+        elseif m.Id then
+            return m.Id, (m.Name or module.Name)
+        end
+    end
+    return nil, nil
+end
+
+local function scanRods()
+    rods = {}
+    local itemUtil = nil
+    pcall(function() itemUtil = require(ReplicatedStorage.Shared.ItemUtility) end)
+
+    -- 1) scan common Rod Store locations under Workspace.Islands (robust)
+    local success, islandsRoot = pcall(function() return Workspace:FindFirstChild("Islands") end)
+    if success and islandsRoot then
+        for _, island in ipairs(islandsRoot:GetDescendants()) do
+            if island:IsA("Folder") or island:IsA("Model") then
+                if island.Name == "Rod Store" or island.Name:lower():find("rod") or (island.Parent and island.Parent.Name and island.Parent.Name:lower():find("rod")) then
+                    local folder = island:FindFirstChild("Folder") or island
+                    for _, child in ipairs(folder:GetChildren()) do
+                        local name = child.Name
+                        local id = tryGetItemDataId(itemUtil, "Fishing Rods", name)
+                        if not id then
+                            if child:IsA("ModuleScript") then
+                                local mid, mname = tryRequireModuleForId(child)
+                                id = mid or id
+                                if mname and (not rods[mname]) and id then
+                                    rods[mname] = id
+                                end
+                            end
+                        end
+                        if id then rods[name] = id end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2) fallback: check the known Fisherman Island Rod Store specifically (if present)
+    pcall(function()
+        local rf = Workspace.Islands and Workspace.Islands:FindFirstChild("Fisherman Island")
+        if rf then
+            local store = rf:FindFirstChild("Rod Store")
+            if store then
+                local folder = store:FindFirstChild("Folder") or store
+                for _, child in ipairs(folder:GetChildren()) do
+                    local name = child.Name
+                    if not rods[name] then
+                        local id = tryGetItemDataId(itemUtil, "Fishing Rods", name)
+                        if not id and child:IsA("ModuleScript") then
+                            local mid, mname = tryRequireModuleForId(child)
+                            id = mid or id
+                            if mname and (not rods[mname]) and id then
+                                rods[mname] = id
+                            end
+                        end
+                        if id then rods[name] = id end
+                    end
+                end
+            end
+        end
+    end)
+
+    -- 3) scan ReplicatedStorage for ModuleScripts that look like rod definitions
+    for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+        if obj:IsA("ModuleScript") then
+            local lname = obj.Name:lower()
+            local parentName = obj.Parent and (obj.Parent.Name or ""):lower() or ""
+            if lname:find("rod") or parentName:find("rod") or parentName:find("rods") then
+                local id, name = tryRequireModuleForId(obj)
+                if id and name then
+                    rods[name] = id
+                end
+            end
+        end
+    end
+
+    -- 4) extra catch-all: scan Workspace descendants with "Rod" in name
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj.Name and obj.Name:lower():find("rod") then
+            local name = obj.Name
+            if not rods[name] then
+                local id = tryGetItemDataId(itemUtil, "Fishing Rods", name)
+                if not id and obj:IsA("ModuleScript") then
+                    local mid, mname = tryRequireModuleForId(obj)
+                    id = mid or id
+                    if mname and (not rods[mname]) and id then
+                        rods[mname] = id
+                    end
+                end
+                if id then rods[name] = id end
+            end
+        end
+    end
+
+    -- build sorted list for dropdown
+    local names = {}
+    for n,_ in pairs(rods) do table.insert(names, n) end
+    table.sort(names)
+    return names
+end
+
+-- initial build
+local rodNames = scanRods()
+if #rodNames > 0 then
+    selectedRodId = rods[rodNames[1]]
+end
+
+-- create dropdown
+local rodDropdown = AutoBuyTab:Dropdown({
+    Title = "Select Rod",
+    Values = rodNames,
+    Default = rodNames[1],
+    Callback = function(value)
+        selectedRodId = rods[value]
+    end
+})
+
+-- Buy button (keeps your existing buy behavior)
+AutoBuyTab:Button({
+    Title = "Buy Selected Rod",
+    Callback = function()
+        if selectedRodId then
+            pcall(function()
+                RodRemote:InvokeServer(selectedRodId)
+            end)
+        else
+            warn("No rod selected!")
+        end
+    end
+})
+
+        -- fallback: create a new dropdown if UpdateValues doesn't exist
+        if not success or not err then
+            rodDropdown = AutoBuyTab:Dropdown({
+                Title = "Select Rod",
+                Values = newNames,
+                Default = newNames[1],
+                Callback = function(value)
+                    selectedRodId = rods[value]
+                end
+            })
+        end
+        -- maintain selection if possible
+        if newNames[1] then selectedRodId = rods[newNames[1]] end
+    end
+})
+-- =====================================================================
+
+
+-- ==============================
+-- Detect Baits with IDs
+-- ==============================
+local BaitSection = AutoBuyTab:Section({
+    Title = "🪝 Baits",
+    Icon = "bug"
+})
+
+local baits = {}
+local BaitFolder = ReplicatedStorage:WaitForChild("Baits")
+for _, baitModule in ipairs(BaitFolder:GetChildren()) do
+    local success, baitData = pcall(require, baitModule)
+    if success and baitData and baitData.Data and baitData.Data.Id and baitData.Data.Name then
+        baits[baitData.Data.Name] = baitData.Data.Id
+    end
+end
+local selectedBaitId = next(baits) and baits[next(baits)] or nil
+
+-- Bait Dropdown
+AutoBuyTab:Dropdown({
+    Title = "Select Bait",
+    Values = (function() local t={} for k,_ in pairs(baits) do table.insert(t,k) end return t end)(),
+    Default = next(baits),
+    Callback = function(value)
+        selectedBaitId = baits[value]
+    end
+})
+
+-- Bait Buy Button
+AutoBuyTab:Button({
+    Title = "Buy Selected Bait",
+    Callback = function()
+        if selectedBaitId then
+            pcall(function()
+                BaitRemote:InvokeServer(selectedBaitId)
+            end)
+        else
+            warn("No bait selected!")
+        end
+    end
+})
+
+-- ==============================
+-- Detect Boats with IDs
+-- ==============================
+local BoatSection = AutoBuyTab:Section({
+    Title = "⛵ Boats",
+    Icon = "boat"
+})
+
+local boats = {}
+local BoatRemote = ReplicatedStorage.Packages._Index["sleitnick_net@0.2.0"].net["RF/PurchaseBoat"]
+
+-- Example: boats are stored in ReplicatedStorage.Boats folder
+local BoatFolder = ReplicatedStorage:WaitForChild("Boats") -- make sure this exists
+for _, boatModule in ipairs(BoatFolder:GetChildren()) do
+    local success, boatData = pcall(require, boatModule)
+    if success and boatData and boatData.Data and boatData.Data.Id and boatData.Data.Name then
+        boats[boatData.Data.Name] = boatData.Data.Id
+    end
+end
+local selectedBoatId = next(boats) and boats[next(boats)] or nil
+
+-- Boat Dropdown
+AutoBuyTab:Dropdown({
+    Title = "Select Boat",
+    Values = (function() local t={} for k,_ in pairs(boats) do table.insert(t,k) end return t end)(),
+    Default = next(boats),
+    Callback = function(value)
+        selectedBoatId = boats[value]
+    end
+})
+
+-- Buy Selected Boat Button
+AutoBuyTab:Button({
+    Title = "Buy Selected Boat",
+    Callback = function()
+        if selectedBoatId then
+            pcall(function()
+                BoatRemote:InvokeServer(selectedBoatId)
+            end)
+        else
+            warn("No boat selected!")
+        end
+    end
+})
+
+-- Bypass Tab
+local BypassTab = Window:Tab({ 
+    Title = "Bypass", 
+    Icon = "shield", 
+    Locked = false 
+})
+
+BypassTab:Section({
+    Icon = "shield",
+    Title = "Game Bypass"
+})
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local player = Players.LocalPlayer
+
+-- Require SwimController properly
+local SwimControllerModule = require(game:GetService("ReplicatedStorage"):WaitForChild("Controllers"):WaitForChild("SwimController"))
+
+local InfiniteOxygen = false
+
+-- Toggle
+BypassTab:Toggle({
+    Title = "Infinite Oxygen",
+    Icon = "shield",
+    StartingState = false,
+    Callback = function(state)
+        InfiniteOxygen = state
+
+        -- Handle turning off
+        if not state and player.Character then
+            -- Stop blocking oxygen loss
+            if SwimControllerModule.BlockOxygenLoss then
+                SwimControllerModule:BlockOxygenLoss(false)
+            end
+
+            -- Restore blur (optional: you can tweak the default size)
+            if Lighting:FindFirstChild("Blur") then
+                Lighting.Blur.Size = 12
+            end
+        end
+    end
+})
+
+-- Heartbeat loop to enforce infinite oxygen, no blur, no damage
+RunService.Heartbeat:Connect(function()
+    if InfiniteOxygen and player.Character then
+        -- Prevent oxygen loss
+        if SwimControllerModule.BlockOxygenLoss then
+            SwimControllerModule:BlockOxygenLoss(true)
+        end
+
+        -- Refill oxygen if there’s an internal oxygen value
+        if SwimControllerModule.Oxygen then
+            SwimControllerModule.Oxygen.Current = SwimControllerModule.Oxygen.Max
+        end
+
+        -- Remove underwater blur
+        if Lighting:FindFirstChild("Blur") then
+            Lighting.Blur.Size = 0
+        end
+    end
+end)
+
+-- Handle respawn
+player.CharacterAdded:Connect(function()
+    task.wait(1)
+    if InfiniteOxygen then
+        if SwimControllerModule.BlockOxygenLoss then
+            SwimControllerModule:BlockOxygenLoss(true)
+        end
+        if SwimControllerModule.Oxygen then
+            SwimControllerModule.Oxygen.Current = SwimControllerModule.Oxygen.Max
+        end
+        if Lighting:FindFirstChild("Blur") then
+            Lighting.Blur.Size = 0
+        end
+    end
+end)
+
+BypassTab:Toggle({
+    Title = "Fishing Radar",
+    Default = false,
+    Callback = function(state)
+        -- state is true when toggled on, false when off
+        game:GetService("ReplicatedStorage").Packages._Index["sleitnick_net@0.2.0"]
+            .net["RF/UpdateFishingRadar"]:InvokeServer(state)
+    end
+})
+
